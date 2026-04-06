@@ -1,0 +1,16 @@
+{
+  "name": "sudoku-duo",
+  "version": "1.0.0",
+  "description": "双人合作数独 - Telegram Mini App",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.18.2",
+    "ws": "^8.14.2"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

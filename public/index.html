@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>🧩 双人合作数独</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      touch-action: manipulation;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 15px;
+      color: white;
+    }
+
+    h1 {
+      font-size: 22px;
+      margin-bottom: 5px;
+    }
+
+    .subtitle {
+      font-size: 13px;
+      color: rgba(255,255,255,0.8);
+      margin-bottom: 10px;
+    }
+
+    .players-info {
+      display: flex;
+      gap: 15px;
+      margin-bottom: 10px;
+      width: 100%;
+      max-width: 360px;
+    }
+
+    .player-card {
+      flex: 1;
+      background: rgba(255,255,255,0.2);
+      padding: 10px;
+      border-radius: 10px;
+      text-align: center;
+    }
+
+    .player-name {
+      font-weight: bold;
+      font-size: 14px;
+    }
+
+    .player-score {
+      font-size: 12px;
+      margin-top: 3px;
+    }
+
+    .player-blue { border: 2px solid #3498db; }
+    .player-green { border: 2px solid #2ecc71; }
+
+    .timer {
+      font-size: 18px;
+      font-weight: bold;
+      margin-bottom: 10px;
+    }
+
+    .difficulty {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .diff-btn {
+      padding: 6px 14px;
+      border-radius: 15px;
+      border: 2px solid rgba(255,255,255,0.5);
+      background: transparent;
+      color: white;
+      cursor: pointer;
+      font-size: 12px;
+    }
+
+    .diff-btn.active {
+      background: white;
+      color: #4facfe;
+    }
+
+    .sudoku-board {
+      display: grid;
+      grid-template-columns: repeat(9, 1fr);
+      gap: 1px;
+      background: #333;
+      padding: 2px;
+      border-radius: 8px;
+      width: 100%;
+      max-width: 360px;
+    }
+
+    .cell {
+      width: 100%;
+      aspect-ratio: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: white;
+      font-size: 16px;
+      font-weight: bold;
+      color: #333;
+      cursor: pointer;
+      border: 1px solid #ddd;
+    }
+
+    .cell:nth-child(3n) { border-right: 2px solid #333; }
+    .cell:nth-child(n+19):nth-child(-n+27),
+    .cell:nth-child(n+46):nth-child(-n+54) { border-bottom: 2px solid #333; }
+
+    .cell.fixed {
+      color: #666;
+      background: #f0f0f0;
+    }
+
+    .cell.selected {
+      background: #4facfe;
+      color: white;
+    }
+
+    .cell.blue-fill {
+      background: #d5e8f7;
+      color: #3498db;
+    }
+
+    .cell.green-fill {
+      background: #d5f5e3;
+      color: #2ecc71;
+    }
+
+    .cell.error {
+      background: #ff6b6b;
+      color: white;
+    }
+
+    .numbers {
+      display: grid;
+      grid-template-columns: repeat(9, 1fr);
+      gap: 4px;
+      margin-top: 10px;
+      width: 100%;
+      max-width: 360px;
+    }
+
+    .num-btn {
+      padding: 10px;
+      border-radius: 6px;
+      border: none;
+      background: rgba(255,255,255,0.9);
+      color: #333;
+      font-size: 16px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    .num-btn:active {
+      transform: scale(0.95);
+    }
+
+    .controls {
+      display: flex;
+      gap: 8px;
+      margin-top: 10px;
+      width: 100%;
+      max-width: 360px;
+    }
+
+    .ctrl-btn {
+      flex: 1;
+      padding: 10px;
+      border-radius: 6px;
+      border: 2px solid rgba(255,255,255,0.5);
+      background: transparent;
+      color: white;
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    #overlay {
+      position: fixed;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(0,0,0,0.8);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      z-index: 100;
+    }
+
+    #overlay.hidden { display: none; }
+
+    .overlay-content {
+      text-align: center;
+      padding: 20px;
+    }
+
+    .loading { margin-top: 15px; }
+
+    .spinner {
+      width: 30px; height: 30px;
+      border: 3px solid rgba(255,255,255,0.3);
+      border-top-color: white;
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    #win-modal {
+      position: fixed;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(0,0,0,0.85);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 200;
+    }
+
+    #win-modal.show { display: flex; }
+
+    .win-content {
+      background: white;
+      padding: 25px;
+      border-radius: 15px;
+      text-align: center;
+      color: #333;
+    }
+
+    .win-content h2 { font-size: 24px; margin-bottom: 10px; }
+    .win-stats { margin: 10px 0; font-size: 14px; }
+    .new-btn {
+      margin-top: 15px;
+      padding: 12px 25px;
+      border-radius: 20px;
+      border: none;
+      background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);
+      color: white;
+      font-size: 14px;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <h1>🧩 双人合作数独</h1>
+  <p class="subtitle">一起填数字，合作完成！</p>
+
+  <div class="players-info" id="players-info">
+    <div class="player-card player-blue">
+      <div class="player-name" id="p1-name">等待...</div>
+      <div class="player-score" id="p1-score">已填: 0</div>
+    </div>
+    <div class="player-card player-green">
+      <div class="player-name" id="p2-name">等待...</div>
+      <div class="player-score" id="p2-score">已填: 0</div>
+    </div>
+  </div>
+
+  <div class="timer" id="timer">00:00</div>
+
+  <div class="difficulty" id="difficulty-select">
+    <button class="diff-btn" data-diff="easy">简单</button>
+    <button class="diff-btn active" data-diff="medium">中等</button>
+    <button class="diff-btn" data-diff="hard">困难</button>
+  </div>
+
+  <div class="sudoku-board" id="board"></div>
+
+  <div class="numbers" id="numbers">
+    <button class="num-btn" data-num="1">1</button>
+    <button class="num-btn" data-num="2">2</button>
+    <button class="num-btn" data-num="3">3</button>
+    <button class="num-btn" data-num="4">4</button>
+    <button class="num-btn" data-num="5">5</button>
+    <button class="num-btn" data-num="6">6</button>
+    <button class="num-btn" data-num="7">7</button>
+    <button class="num-btn" data-num="8">8</button>
+    <button class="num-btn" data-num="9">9</button>
+  </div>
+
+  <div class="controls">
+    <button class="ctrl-btn" id="erase">🗑️ 清除</button>
+    <button class="ctrl-btn" id="new">🔄 新游戏</button>
+  </div>
+
+  <div id="overlay">
+    <div class="overlay-content">
+      <h2>等待队友加入...</h2>
+      <p>分享链接给朋友一起玩！</p>
+      <div class="loading"><div class="spinner"></div></div>
+    </div>
+  </div>
+
+  <div id="win-modal">
+    <div class="win-content">
+      <h2>🎉 合作完成！</h2>
+      <p>用时：<span id="win-time"></span></p>
+      <div class="win-stats" id="win-stats"></div>
+      <button class="new-btn" id="win-new">再来一局</button>
+    </div>
+  </div>
+
+  <script>
+    const tg = window.Telegram?.WebApp;
+    if (tg) tg.ready();
+
+    let ws = null;
+    let puzzle = [];
+    let board = [];
+    let solution = [];
+    let selectedCell = null;
+    let playerId = null;
+    let playerColor = null;
+    let timerInterval = null;
+    let seconds = 0;
+    let started = false;
+    let difficulty = 'medium';
+
+    // 连接 WebSocket
+    function connect() {
+      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const wsUrl = `${protocol}//${window.location.host}`;
+      
+      const params = new URLSearchParams(window.location.search);
+      const roomId = params.get('room') || 'default';
+      const playerName = params.get('name') || tg?.initDataUnsafe?.user?.first_name || 'Player';
+      playerId = params.get('id') || tg?.initDataUnsafe?.user?.id || Math.random().toString(36).substr(2, 9);
+      difficulty = params.get('diff') || 'medium';
+
+      ws = new WebSocket(wsUrl);
+
+      ws.onopen = () => {
+        ws.send(JSON.stringify({
+          type: 'join',
+          roomId,
+          playerName,
+          playerId,
+          difficulty
+        }));
+      };
+
+      ws.onmessage = (event) => {
+        const data = JSON.parse(event.data);
+        handleMessage(data);
+      };
+
+      ws.onclose = () => {
+        setTimeout(connect, 2000);
+      };
+    }
+
+    function handleMessage(data) {
+      switch (data.type) {
+        case 'joined':
+          document.getElementById('overlay').classList.toggle('hidden', !data.waiting);
+          break;
+
+        case 'roomUpdate':
+          updatePlayers(data.players);
+          break;
+
+        case 'start':
+          puzzle = data.puzzle;
+          board = data.puzzle.map(row => [...row]);
+          solution = null;
+          started = true;
+          seconds = 0;
+          document.getElementById('overlay').classList.add('hidden');
+          updatePlayers(data.players);
+          playerColor = data.players.find(p => p.id === playerId)?.color || 'blue';
+          if (timerInterval) clearInterval(timerInterval);
+          timerInterval = setInterval(() => {
+            seconds++;
+            updateTimer();
+          }, 1000);
+          renderBoard();
+          break;
+
+        case 'update':
+          board = data.board;
+          const lastMove = data.lastMove;
+          updatePlayers(data.players);
+          renderBoard(lastMove);
+          break;
+
+        case 'complete':
+          clearInterval(timerInterval);
+          document.getElementById('win-time').textContent = formatTime(data.duration);
+          const stats = data.players.map(p => `${p.name}: ${p.filled}格`).join(' · ');
+          document.getElementById('win-stats').textContent = stats;
+          document.getElementById('win-modal').classList.add('show');
+          break;
+
+        case 'playerLeft':
+          alert('对方离开了游戏');
+          document.getElementById('overlay').classList.remove('hidden');
+          break;
+      }
+    }
+
+    function updatePlayers(players) {
+      if (players.length >= 1) {
+        document.getElementById('p1-name').textContent = players[0].name;
+        document.getElementById('p1-score').textContent = `已填: ${players[0].filled || 0}`;
+      }
+      if (players.length >= 2) {
+        document.getElementById('p2-name').textContent = players[1].name;
+        document.getElementById('p2-score').textContent = `已填: ${players[1].filled || 0}`;
+      }
+    }
+
+    function updateTimer() {
+      document.getElementById('timer').textContent = formatTime(seconds);
+    }
+
+    function formatTime(s) {
+      const m = Math.floor(s / 60).toString().padStart(2, '0');
+      const sec = (s % 60).toString().padStart(2, '0');
+      return `${m}:${sec}`;
+    }
+
+    function renderBoard(lastMove = null) {
+      const boardEl = document.getElementById('board');
+      boardEl.innerHTML = '';
+
+      for (let i = 0; i < 9; i++) {
+        for (let j = 0; j < 9; j++) {
+          const cell = document.createElement('div');
+          cell.className = 'cell';
+          cell.dataset.row = i;
+          cell.dataset.col = j;
+
+          const value = board[i][j];
+          if (value !== 0) {
+            cell.textContent = value;
+          }
+
+          if (puzzle[i][j] !== 0) {
+            cell.classList.add('fixed');
+          }
+
+          // 选中状态
+          if (selectedCell && selectedCell.row === i && selectedCell.col === j) {
+            cell.classList.add('selected');
+          }
+
+          // 标记谁填的（通过 lastMove）
+          if (lastMove && lastMove.row === i && lastMove.col === j && lastMove.num !== 0) {
+            // 这里用颜色标记最近一次填入
+          }
+
+          boardEl.appendChild(cell);
+        }
+      }
+    }
+
+    // 事件监听
+    document.getElementById('board').addEventListener('click', (e) => {
+      const cell = e.target.closest('.cell');
+      if (!cell || !started) return;
+
+      const row = parseInt(cell.dataset.row);
+      const col = parseInt(cell.dataset.col);
+
+      if (puzzle[row][col] !== 0) {
+        selectedCell = null;
+      } else {
+        selectedCell = { row, col };
+      }
+      renderBoard();
+    });
+
+    document.getElementById('numbers').addEventListener('click', (e) => {
+      const btn = e.target.closest('.num-btn');
+      if (!btn || !selectedCell || !started) return;
+
+      const num = parseInt(btn.dataset.num);
+      ws.send(JSON.stringify({
+        type: 'place',
+        row: selectedCell.row,
+        col: selectedCell.col,
+        num
+      }));
+    });
+
+    document.getElementById('erase').addEventListener('click', () => {
+      if (selectedCell && started) {
+        ws.send(JSON.stringify({
+          type: 'place',
+          row: selectedCell.row,
+          col: selectedCell.col,
+          num: 0
+        }));
+      }
+    });
+
+    document.getElementById('new').addEventListener('click', () => {
+      if (started) {
+        ws.send(JSON.stringify({
+          type: 'restart',
+          difficulty
+        }));
+        document.getElementById('win-modal').classList.remove('show');
+      }
+    });
+
+    document.getElementById('win-new').addEventListener('click', () => {
+      ws.send(JSON.stringify({
+        type: 'restart',
+        difficulty
+      }));
+      document.getElementById('win-modal').classList.remove('show');
+    });
+
+    // 难度切换（只在新游戏前有效）
+    document.querySelectorAll('.diff-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (!started) {
+          document.querySelectorAll('.diff-btn').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          difficulty = btn.dataset.diff;
+        }
+      });
+    });
+
+    // 开始连接
+    connect();
+  </script>
+</body>
+</html>
